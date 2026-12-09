@@ -66,11 +66,16 @@ public:
             desc = "提交的代码是空";
             break;
         case -2:
-            desc = "未知错误";
+            desc = "编译运行服务出错";
             break;
         case -3:
-            // desc = "代码编译的时候发生了错误";
-            FileUtil::ReadFile(PathUtil::GetComperrPatn(filename), &desc, true);
+            if (!FileUtil::ReadFile(PathUtil::GetComperrPatn(filename), &desc, true) || desc.empty())
+            {
+                desc = "编译失败";
+            }
+            break;
+        case -4:
+            desc = "编译请求格式错误";
             break;
         case SIGABRT: // 6
             desc = "内存超过范围";
@@ -92,17 +97,29 @@ public:
     {
         Json::Value in_value;
         Json::Reader reader;
-        reader.parse(in_json, in_value); //最后在处理差错问题
-
-        std::string code = in_value["code"].asString();
-        std::string input = in_value["input"].asString();
-        int cpu_limit = in_value["cpu_limit"].asInt();
-        int mem_limit = in_value["mem_limit"].asInt();
-        string filename;
-
         Json::Value out_value;
+        string filename;
+        string code;
+        int cpu_limit = 0;
+        int mem_limit = 0;
         int status_code = 0;
         int result_code = 0;
+        if (!reader.parse(in_json, in_value) || !in_value.isObject() ||
+            !in_value["code"].isString() || !in_value["cpu_limit"].isInt() || !in_value["mem_limit"].isInt())
+        {
+            status_code = -4;
+            goto END;
+        }
+
+        code = in_value["code"].asString();
+        cpu_limit = in_value["cpu_limit"].asInt();
+        mem_limit = in_value["mem_limit"].asInt();
+        if (cpu_limit <= 0 || mem_limit <= 0)
+        {
+            status_code = -4;
+            goto END;
+        }
+
         if (code.size() == 0)
         {
             status_code = -1; //空代码
@@ -157,7 +174,10 @@ public:
         }
         Json::StyledWriter writer;
         *out_json = writer.write(out_value);
-        RemoveAllTemp(filename);
+        if (!filename.empty())
+        {
+            RemoveAllTemp(filename);
+        }
     }
 };
 

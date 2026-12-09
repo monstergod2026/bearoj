@@ -1,6 +1,7 @@
 #pragma once
 #include "../comm/log.hpp"
 #include "../comm/util.hpp"
+#include <cerrno>
 #include <fcntl.h>
 #include <iostream>
 #include <string>
@@ -20,46 +21,45 @@ public:
     ~Compiler();
     static bool CompileProgram(const string& compilefile)
     {
+        string source = PathUtil::GetSourcePatn(compilefile);
+        string exe = PathUtil::GetExePatn(compilefile);
+        string comperr = PathUtil::GetComperrPatn(compilefile);
+
         pid_t pid = fork();
         if (pid < 0)
         {
-
-            Log(error) << "编译程序出错" << std::endl;
+            Log(error) << "创建编译子进程失败" << std::endl;
             return false;
         }
-        else if (pid == 0)
+        if (pid == 0)
         {
-            umask(0);
-            int comperr_ = open(PathUtil::GetComperrPatn(compilefile).c_str(), O_CREAT | O_RDWR, 0644);
-            if (comperr_ < 0)
+            int fd = open(comperr.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            if (fd < 0 || dup2(fd, STDERR_FILENO) < 0)
             {
-                // todo
-                Log(warning) << "std文件没有生成" << std::endl;
-                exit(1);
+                _exit(1);
+            }
+            if (fd != STDERR_FILENO)
+            {
+                close(fd);
             }
 
-            dup2(comperr_, 2); //输入到本地错误文件
-
-            // g++ -o 目标文件 源文件 -std=c++11 重定向
-            execlp("g++", "g++", "-o", PathUtil::GetExePatn(compilefile).c_str(),
-                   PathUtil::GetSourcePatn(compilefile).c_str(), "-std=c++11", "-D", "COMPILER_ONLINE", nullptr);
-
-            Log(error) << "程序替换崩溃" << std::endl;
-            exit(2);
+            execlp("g++", "g++", "-o", exe.c_str(), source.c_str(), "-std=c++11", "-D", "COMPILER_ONLINE", nullptr);
+            _exit(2);
         }
-        else
+
+        int status = 0;
+        pid_t result;
+        do
         {
-            waitpid(pid, nullptr, 0);
+            result = waitpid(pid, &status, 0);
+        } while (result < 0 && errno == EINTR);
 
-            if (FileUtil::IfFileExist(PathUtil::GetExePatn(compilefile)))
-            {
-                Log(info) << "程序正常输出" << std::endl;
-                return true; //有文件
-            }
-
-            Log(fatal) << "没有编译出程序程序" << std::endl;
-            return false; //没有文件
+        if (result < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !FileUtil::IfFileExist(exe))
+        {
+            Log(warning) << "没有编译出程序" << std::endl;
+            return false;
         }
+        return true;
     }
 };
 } // namespace core_compiler

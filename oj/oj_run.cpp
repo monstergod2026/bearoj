@@ -5,17 +5,11 @@
 using namespace httplib;
 using namespace core_control;
 using std::string;
-static Control* ctrl_ptr = nullptr;
-void handler(int sighno)
-{
-    ctrl_ptr->RestartService();
-}
 int main()
+try
 {
-    signal(SIGINT, handler);
-    Server server;
     Control ctrl;
-    ctrl_ptr = &ctrl;
+    Server server;
     server.Get("/all_questions",
                [&ctrl](const Request& req, Response& res)
                {
@@ -42,6 +36,15 @@ int main()
                     res.set_content(ans, "application/json;charset=utf-8");
                 });
     server.set_base_dir("./wwwroot");
-    server.listen("0.0.0.0", 8080);
+    if (!server.listen("0.0.0.0", 8080))
+    {
+        Log(error) << "OJ 启动失败" << std::endl;
+        return 1;
+    }
     return 0;
+}
+catch (const std::exception& e)
+{
+    Log(error) << e.what() << std::endl;
+    return 1;
 }

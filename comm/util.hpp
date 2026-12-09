@@ -81,8 +81,8 @@ public:
     static string UniqFileName()
     {
         static std::atomic<int> num(0);
-        num++;
-        return "bear" + TimeUtil::GetTimeMs() + "_" + to_string(num);
+        const int id = ++num;
+        return "bear" + TimeUtil::GetTimeMs() + "_" + std::to_string(getpid()) + "_" + std::to_string(id);
     }
 
     //写文件
@@ -95,7 +95,7 @@ public:
         }
         fout.write(code.data(), code.size());
         fout.close();
-        return true;
+        return !fout.fail();
     }
 
     //读文件

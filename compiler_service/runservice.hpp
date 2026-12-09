@@ -1,6 +1,7 @@
 #pragma once
 #include "../comm/log.hpp"
 #include "../comm/util.hpp"
+#include <cerrno>
 #include <fcntl.h>
 #include <string>
 #include <sys/resource.h>
@@ -14,19 +15,26 @@ using namespace core_util;
 using namespace core_log;
 class Runservice
 {
-    static void SetProcLimit(int _cpu_limit, int _mem_limit)
+    static bool SetProcLimit(int cpu_limit, int mem_limit)
     {
-        // 设置CPU时长
         struct rlimit cpu_rlimit;
-        cpu_rlimit.rlim_max = RLIM_INFINITY;
-        cpu_rlimit.rlim_cur = _cpu_limit;
-        setrlimit(RLIMIT_CPU, &cpu_rlimit);
+        if (getrlimit(RLIMIT_CPU, &cpu_rlimit) != 0)
+        {
+            return false;
+        }
+        cpu_rlimit.rlim_cur = static_cast<rlim_t>(cpu_limit);
+        if (setrlimit(RLIMIT_CPU, &cpu_rlimit) != 0)
+        {
+            return false;
+        }
 
-        // 设置内存大小
         struct rlimit mem_rlimit;
-        mem_rlimit.rlim_max = RLIM_INFINITY;
-        mem_rlimit.rlim_cur = _mem_limit * 1024; //转化成为KB
-        setrlimit(RLIMIT_AS, &mem_rlimit);
+        if (getrlimit(RLIMIT_AS, &mem_rlimit) != 0)
+        {
+            return false;
+        }
+        mem_rlimit.rlim_cur = static_cast<rlim_t>(mem_limit) * 1024; //KB 转字节
+        return setrlimit(RLIMIT_AS, &mem_rlimit) == 0;
     }
 
 public:
@@ -34,46 +42,68 @@ public:
     ~Runservice();
     static int GetRunStatue(const std::string& compilefile, int cpu_limit, int mem_limit)
     {
-        umask(0);
-        //标注输入 标准输出 标准错误
-        int _stdinfd = open(PathUtil::GetStdinPath(compilefile).c_str(), O_CREAT | O_RDONLY, 0644);
-        int _stdoutfd = open(PathUtil::GetStdoutPath(compilefile).c_str(), O_CREAT | O_RDWR, 0644);
-        int _stderrfd = open(PathUtil::GetStderrPath(compilefile).c_str(), O_CREAT | O_RDWR, 0644);
-        if (_stdinfd < 0 || _stdoutfd < 0 || _stderrfd < 0)
-        {
-            Log(error) << "打开文件失败" << std::endl;
-            return -1;
-        }
+        string input = PathUtil::GetStdinPath(compilefile);
+        string output = PathUtil::GetStdoutPath(compilefile);
+        string errpath = PathUtil::GetStderrPath(compilefile);
+        string exe = PathUtil::GetExePatn(compilefile);
         pid_t pid = fork();
         if (pid < 0)
         {
-            close(_stdinfd);
-            close(_stdoutfd);
-            close(_stderrfd);
-            Log(error) << "创建子进程失败" << std::endl;
-            return -2;
+            Log(error) << "创建运行子进程失败" << std::endl;
+            return -1;
         }
-        else if (pid == 0)
+        if (pid == 0)
         {
-            dup2(_stdinfd, 0);
-            dup2(_stdoutfd, 1);
-            dup2(_stderrfd, 2);
-            SetProcLimit(cpu_limit, mem_limit);
-            execl(PathUtil::GetExePatn(compilefile).c_str(), PathUtil::GetExePatn(compilefile).c_str(), nullptr);
-            Log(error) << "程序替换失败" << std::endl;
-            exit(1);
+            int infd = open(input.c_str(), O_CREAT | O_RDONLY, 0644);
+            int outfd = open(output.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            int errfd = open(errpath.c_str(), O_CREAT | O_WRONLY | O_TRUNC, 0644);
+            if (infd < 0 || outfd < 0 || errfd < 0 ||
+                dup2(infd, STDIN_FILENO) < 0 || dup2(outfd, STDOUT_FILENO) < 0 || dup2(errfd, STDERR_FILENO) < 0)
+            {
+                _exit(127);
+            }
+            if (infd > STDERR_FILENO)
+            {
+                close(infd);
+            }
+            if (outfd > STDERR_FILENO)
+            {
+                close(outfd);
+            }
+            if (errfd > STDERR_FILENO)
+            {
+                close(errfd);
+            }
+            if (!SetProcLimit(cpu_limit, mem_limit))
+            {
+                _exit(127);
+            }
+            execl(exe.c_str(), exe.c_str(), nullptr);
+            _exit(127);
         }
-        else
+
+        int status = 0;
+        pid_t result;
+        do
         {
-            int status = 0;
-            waitpid(pid, &status, 0);
-            close(_stdinfd);
-            close(_stdoutfd);
-            close(_stderrfd);
-            Log(info) << "程序运行成功" << std::endl;
-            std::cout << (status & 0x7f) << std::endl;
-            return status & 0x7f;
+            result = waitpid(pid, &status, 0);
+        } while (result < 0 && errno == EINTR);
+
+        if (result < 0)
+        {
+            Log(error) << "等待运行子进程失败" << std::endl;
+            return -1;
         }
+        if (WIFSIGNALED(status))
+        {
+            return WTERMSIG(status);
+        }
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+        {
+            return 0;
+        }
+        Log(warning) << "运行子进程异常退出" << std::endl;
+        return -1;
     }
 };
 } // namespace core_runservice

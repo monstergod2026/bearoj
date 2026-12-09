@@ -1,7 +1,8 @@
 #pragma once
 #include "../comm/log.hpp"
 #include "../comm/util.hpp"
-#include <cassert>
+#include "oj_question.hpp"
+#include <stdexcept>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -13,23 +14,18 @@ using namespace core_util;
 using namespace core_log;
 using std::string;
 using std::vector;
-struct question
-{
-    std::string id;
-    std::string title;
-    std::string level;
-    int cpu_limit;
-    int mem_limit;
-    std::string desc;
-    std::string header;
-    std::string tail;
-};
 const std::string questionlist = "./question/question.list";
 const std::string questionpath = "./question/";
 class Model
 {
 public:
-    Model() { assert(QuestionsCreate(questionlist)); }
+    Model()
+    {
+        if (!QuestionsCreate(questionlist))
+        {
+            throw std::runtime_error("题库加载失败");
+        }
+    }
     bool QuestionsCreate(const std::string list)
     {
         std::ifstream in(list);

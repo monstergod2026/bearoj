@@ -1,16 +1,18 @@
 #pragma once
-#include "oj_model.hpp"
+#include "oj_question.hpp"
+#include <vector>
 #include <ctemplate/template.h>
 namespace core_view
 {
 using namespace core_model;
 using std::string;
+using std::vector;
 class View
 {
 public:
     View() {}
     ~View() {}
-    void AllAppendHtml(const vector<question>& arr, string* out_html)
+    bool AllAppendHtml(const vector<question>& arr, string* out_html)
     {
         ctemplate::TemplateDictionary dict("test");
         for (const auto& e : arr)
@@ -24,9 +26,9 @@ public:
         ctemplate::Template* tp =
             ctemplate::Template::GetTemplate("./template/allquestion.html", ctemplate::DO_NOT_STRIP);
         //渲染
-        tp->Expand(out_html, &dict);
+        return tp && tp->Expand(out_html, &dict);
     }
-    void OneAppendHtml(const question& q, string* out_html)
+    bool OneAppendHtml(const question& q, string* out_html)
     {
         ctemplate::TemplateDictionary dict("test");
 
@@ -38,7 +40,7 @@ public:
 
         ctemplate::Template* tp =
             ctemplate::Template::GetTemplate("./template/onequestion.html", ctemplate::DO_NOT_STRIP);
-        tp->Expand(out_html, &dict);
+        return tp && tp->Expand(out_html, &dict);
     }
 };
 } // namespace core_view

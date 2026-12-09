@@ -1,137 +1,187 @@
 #pragma once
 #include "../comm/httplib.h"
-#include "oj_model.hpp"
+#include "../comm/log.hpp"
+#include "../comm/util.hpp"
+#include "oj_model_mysql.hpp" // 文件版改成 "oj_model.hpp"
 #include "oj_view.hpp"
 #include <algorithm> // std::sort
 #include <jsoncpp/json/json.h>
+#include <chrono>
+#include <condition_variable>
+#include <fstream>
 #include <mutex>
+#include <stdexcept>
+#include <thread>
 namespace core_control
 {
 using std::string;
 using namespace core_model;
+using namespace core_log;
+using namespace core_util;
 using namespace core_view;
 using std::endl;
+using std::vector;
 using namespace httplib;
-class Machine // 后续要对锁进行优化 ,目前的锁确实容易出现bug,在读取时候
+class Machine
 {
 public:
-    Machine(string ip = nullptr, int port = 0, std::mutex* mtx = nullptr)
+    Machine(const string& ip, int port)
         : _ip(ip)
         , _port(port)
-        , _mtx(mtx)
     {
-    }
-    ~Machine() {}
-    string GetIp() { return _ip; }
-    int GetPort() { return _port; }
-    int GetBala()
-    {
-        std::lock_guard<std::mutex> lock(*_mtx);
-        return _balance;
-    }
-    void incbala()
-    {
-        std::lock_guard<std::mutex> lock(*_mtx);
-        _balance++;
-    }
-    void desbala()
-    {
-        std::lock_guard<std::mutex> lock(*_mtx);
-        _balance--;
-    }
-    void reset()
-    {
-        std::lock_guard<std::mutex> lock(*_mtx);
-        _balance = 0;
     }
 
+    const string& GetIp() const { return _ip; }
+    int GetPort() const { return _port; }
+
 private:
+    friend class LoadBalance;
     string _ip;
     int _port;
     int _balance = 0;
-    std::mutex* _mtx;
+    bool _online = true;
+    unsigned long long _generation = 0;
 };
-
-//加载主机配置
-string configpath = "./service/machine.list";
 
 //负载均衡模块
 class LoadBalance
 {
 public:
-    LoadBalance() { assert(LoadConfigFile(configpath)); }
-    ~LoadBalance() {}
-    bool LoadConfigFile(const string& config)
+    struct Choice
     {
-        std::ifstream in(config);
-        if (!in.is_open())
+        int id;
+        unsigned long long generation;
+        const Machine* machine;
+    };
+
+    LoadBalance()
+    {
+        if (!LoadConfigFile("./service/machine.list"))
+        {
+            throw std::runtime_error("没有可用的编译服务器配置");
+        }
+        _health = std::thread(&LoadBalance::CheckOffline, this);
+    }
+
+    ~LoadBalance()
+    {
+        {
+            std::lock_guard<std::mutex> lock(_mtx);
+            _stop = true;
+        }
+        _cv.notify_one();
+        _health.join();
+    }
+
+    size_t MachineCount() const { return mac.size(); }
+
+    bool SmartChoice(const vector<bool>& tried, Choice* choice)
+    {
+        std::lock_guard<std::mutex> lock(_mtx);
+        int best = -1;
+        for (size_t i = 0; i < mac.size(); ++i)
+        {
+            if (!tried[i] && mac[i]._online && (best == -1 || mac[i]._balance < mac[best]._balance))
+            {
+                best = i;
+            }
+        }
+        if (best == -1)
         {
             return false;
         }
+
+        Machine& m = mac[best];
+        //选中和增加负载放在同一把锁里
+        ++m._balance;
+        *choice = {best, m._generation, &m};
+        return true;
+    }
+
+    int Finish(const Choice& choice, bool disconnected)
+    {
+        std::lock_guard<std::mutex> lock(_mtx);
+        Machine& m = mac[choice.id];
+        --m._balance;
+
+        //节点下线也保留在途请求的计数，旧请求只能结束自己的计数
+        if (disconnected && m._online && choice.generation == m._generation)
+        {
+            m._online = false;
+            Log(warning) << "编译服务器下线 " << m.GetIp() << ":" << m.GetPort() << endl;
+        }
+        return m._balance;
+    }
+
+private:
+    bool LoadConfigFile(const string& config)
+    {
+        std::ifstream in(config);
         string line;
         while (getline(in, line))
         {
             vector<string> token;
             StringUtil::StringSplit(line, &token, ":");
-            if (token.size() != 2)
+            if (token.size() != 2 || token[0].empty())
             {
                 continue;
             }
-            Machine m(token[0], atoi(token[1].c_str()), new std::mutex);
-            online.push_back(mac.size());
-            mac.push_back(m);
+            char* end = nullptr;
+            long port = std::strtol(token[1].c_str(), &end, 10);
+            if (port < 1 || port > 65535 || (*end != '\0' && !(*end == '\r' && end[1] == '\0')))
+            {
+                continue;
+            }
+            mac.emplace_back(token[0], static_cast<int>(port));
         }
-        Log(info) << "主机配置文件加载成功" << std::endl;
-        in.close();
-        return true;
-    }
-    bool SmartChoice(int* no, Machine** m)
-    {
-        std::lock_guard<std::mutex> lock(_mtx); //整体切换为RAII锁
-        if (online.size() == 0)
+        if (mac.empty())
         {
-            Log(fatal) << "致命问题没有可用于的编译的服务器" << std::endl;
             return false;
         }
-        int bala = mac[online[0]].GetBala();
-        *no = online[0];
-        *m = &mac[online[0]];
-        for (auto& e : online)
-        {
-
-            if (bala > mac[e].GetBala())
-            {
-                *no = e;
-                *m = &mac[e];
-                bala = mac[e].GetBala();
-            }
-        }
+        Log(info) << "主机配置文件加载成功" << endl;
         return true;
     }
-    void SetOffline(int id)
+
+    void CheckOffline()
     {
-        std::lock_guard<std::mutex> lock(_mtx); //整体切换为RAII锁
-        auto it = find(online.begin(), online.end(), id);
-        if (it == online.end())
+        std::unique_lock<std::mutex> lock(_mtx);
+        while (!_cv.wait_for(lock, std::chrono::seconds(2), [this] { return _stop; }))
         {
-            return;
+            for (Machine& m : mac)
+            {
+                if (m._online)
+                {
+                    continue;
+                }
+
+                //HTTP 探测期间放开锁，让其他节点照常接收请求
+                lock.unlock();
+                Client clt(m.GetIp(), m.GetPort());
+                clt.set_connection_timeout(1);
+                clt.set_read_timeout(1);
+                clt.set_write_timeout(1);
+                auto res = clt.Get("/health");
+                lock.lock();
+
+                if (_stop)
+                {
+                    return;
+                }
+                if (res && res->status == 200 && res->body == "bearOJ compiler")
+                {
+                    m._online = true;
+                    ++m._generation;
+                    Log(info) << "编译服务器恢复上线 " << m.GetIp() << ":" << m.GetPort() << endl;
+                }
+            }
         }
-        online.erase(it);
-        mac[id].reset();
-        offline.push_back(id);
-    }
-    void SetOnline()
-    {
-        std::lock_guard<std::mutex> lock(_mtx);
-        online.insert(online.end(), offline.begin(), offline.end());
-        offline.erase(offline.begin(), offline.end());
     }
 
-private:
     vector<Machine> mac;
-    vector<int> online;
-    vector<int> offline;
     std::mutex _mtx;
+    std::condition_variable _cv;
+    bool _stop = false;
+    std::thread _health;
 };
 
 class Control
@@ -139,110 +189,116 @@ class Control
 public:
     Control() {}
     ~Control() {}
-    void RestartService()
-    {
-        best_.SetOnline();
-        Log(info) << "服务器全部上线" << endl;
-    }
     bool AllQuestion(string* html)
     {
         vector<question> arr;
-        bool flag = true;
         if (model_.GetAllQuestion(&arr))
         {
             std::sort(arr.begin(), arr.end(),
                       [](const question& q1, const question& q2) { return atoi(q1.id.c_str()) < atoi(q2.id.c_str()); });
-            view_.AllAppendHtml(arr, html);
+            if (view_.AllAppendHtml(arr, html))
+            {
+                return true;
+            }
         }
-        else
-        {
-            *html = "获取题目列表失败";
-            flag = false;
-        }
-        return flag;
+        *html = "获取题目列表失败";
+        return false;
     }
+
     bool OneQuestion(const string& id, string* html)
     {
         question q;
-        bool flag = true;
-        if (model_.GetNumQusetion(id, &q))
+        if (model_.GetNumQusetion(id, &q) && view_.OneAppendHtml(q, html))
         {
-            view_.OneAppendHtml(q, html);
+            return true;
         }
-        else
-        {
-            *html = "获取题目详情失败";
-            flag = false;
-        }
-        return flag;
+        *html = "获取题目详情失败";
+        return false;
     }
+
     bool Judge(const string& id, const string& in_json, string* out)
     {
+        Json::Value in_value;
+        Json::Reader reader;
+        if (!reader.parse(in_json, in_value) || !in_value.isObject() || !in_value["code"].isString())
+        {
+            return JudgeError("提交格式错误", out);
+        }
+        string code = in_value["code"].asString();
+        if (code.empty())
+        {
+            return JudgeError("提交的代码是空", out);
+        }
+
         question q;
         if (!model_.GetNumQusetion(id, &q))
         {
-            Log(error) << "出现错误,拿不到题目" << endl;
+            return JudgeError("获取题目失败", out);
         }
-        //反序列化
-        Json::Value in_value;
-        Json::Reader reader;
-        reader.parse(in_json, in_value);
-        std::string code = in_value["code"].asString();
-        code = code + "\n" + q.tail; //加个换行符 防止出现}#这种错误
+
         Json::Value out_value;
-        out_value["code"] = code;
+        out_value["code"] = code + "\n" + q.tail; //加个换行符 防止出现}#这种错误
         out_value["input"] = "";
         out_value["cpu_limit"] = q.cpu_limit;
         out_value["mem_limit"] = q.mem_limit;
+        Json::FastWriter writer;
+        string outfile = writer.write(out_value);
 
-        //序列化
-
-        //  std::string code = in_value["code"].asString();
-        // std::string input = in_value["input"].asString();
-        // int cpu_limit = in_value["cpu_limit"].asInt();
-        // int mem_limit = in_value["mem_limit"].asInt(); 编译端需要的代码
-
-        Json::FastWriter write;
-        std::string outfile = write.write(out_value);
-
-        //客户端传输
-        while (true)
+        //一次提交最多请求每台机器一次
+        vector<bool> tried(best_.MachineCount(), false);
+        LoadBalance::Choice choice;
+        while (best_.SmartChoice(tried, &choice))
         {
-            int id;
-            Machine* m;
-            if (!best_.SmartChoice(&id, &m))
+            tried[choice.id] = true;
+            const Machine* m = choice.machine;
+            Result res;
+            try
             {
-                Log(error) << "没有服务器" << endl;
-                return false;
+                Client clt(m->GetIp(), m->GetPort());
+                clt.set_connection_timeout(2);
+                clt.set_read_timeout(std::max<time_t>(60, static_cast<time_t>(q.cpu_limit) + 30));
+                clt.set_write_timeout(5);
+                res = clt.Post("/compiler_and_run", outfile, "application/json");
+            }
+            catch (...)
+            {
+                best_.Finish(choice, false);
+                throw;
             }
 
-            m->incbala();
-            Client clt(m->GetIp(), m->GetPort());
-            auto res = clt.Post("/compiler_and_run", outfile, "application/json");
-
-            if (res)
+            int balance = best_.Finish(choice, !res);
+            if (res && res->status == 200)
             {
-                //运行完减负载
-                m->desbala();
-                if (res->status == 200)
+                Json::Value result;
+                if (reader.parse(res->body, result) && result.isObject() &&
+                    result["code"].isInt() && result["result"].isString())
                 {
-
                     *out = res->body;
-
-                    Log(info) << "运行主机" << id << "运行详情" << m->GetIp() << "当前负载" << m->GetBala() << endl;
-                    break;
+                    Log(info) << "运行主机 " << choice.id << " " << m->GetIp() << ":" << m->GetPort()
+                              << " 当前负载 " << balance << endl;
+                    return true;
                 }
             }
-            else
+            if (res)
             {
-                best_.SetOffline(id); //优化
-                Log(info) << id << "当前服务器可能已经宕机了,请速速维修" << endl;
+                Log(warning) << "编译服务器返回异常 " << m->GetIp() << ":" << m->GetPort()
+                             << " HTTP " << res->status << endl;
             }
         }
-        return true;
+        return JudgeError("编译服务暂不可用", out);
     }
 
 private:
+    bool JudgeError(const string& message, string* out)
+    {
+        Json::Value value;
+        value["code"] = -4;
+        value["result"] = message;
+        Json::FastWriter writer;
+        *out = writer.write(value);
+        return false;
+    }
+
     Model model_;
     View view_;
     LoadBalance best_;

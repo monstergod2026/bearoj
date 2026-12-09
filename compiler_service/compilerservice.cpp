@@ -16,6 +16,11 @@ int main(int argc, char* argv[])
     }
 
     Server server;
+    server.Get("/health",
+               [](const Request&, Response& res)
+               {
+                   res.set_content("bearOJ compiler", "text/plain");
+               });
 
     server.Post("/compiler_and_run",
                 [](const Request& req, Response& res)
@@ -26,14 +31,10 @@ int main(int argc, char* argv[])
                     compiler_and_run::Start(in_json, &out_json);
                     res.set_content(out_json, "application/json;charset=utf-8");
                 });
-    server.listen("0.0.0.0", atoi(argv[1]));
-    // string in_json =
-    //     R"({"code":"#include <iostream>\nint main(){std::cout << \"hello bearOJ\" << std::endl;return
-    //     0;}","input":"","cpu_limit":1,"mem_limit":32768})";
-    // string out_json;
-
-    // compiler_and_run::Start(in_json, &out_json); //测试
-
-    // std::cout << out_json << std::endl;
+    if (!server.listen("0.0.0.0", atoi(argv[1])))
+    {
+        Log(error) << "编译服务启动失败，端口 " << argv[1] << std::endl;
+        return 1;
+    }
     return 0;
 }

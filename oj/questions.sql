@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS questions (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    title VARCHAR(64) NOT NULL,
+    star VARCHAR(8) NOT NULL,
+    question_desc TEXT NOT NULL,
+    header TEXT NOT NULL,
+    tail TEXT NOT NULL,
+    time_limit INT NOT NULL DEFAULT 1,
+    mem_limit INT NOT NULL DEFAULT 30000
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
