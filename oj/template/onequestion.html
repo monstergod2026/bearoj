@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{number}}.{{title}}</title>
+    <!--
+        ACE 编辑器
+        官网：https://ace.c9.io/
+        CDN： https://cdnjs.com/libraries/ace
+        介绍：https://www.iteye.com/blog/ybc77107-2296261
+    -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.2.6/ace.js" type="text/javascript"
+        charset="utf-8"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.2.6/ext-language_tools.js" type="text/javascript"
+        charset="utf-8"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+
+    <style>
+        :root {
+            --brand: #12a37f;
+            --brand-dark: #0e8e6e;
+            --ink: #1f2933;
+            --ink-soft: #6b7a80;
+            --line: #e8edf0;
+            --nav: #0f2622;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            color: var(--ink);
+            background: #f7f9fa;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ---------- 导航栏 ---------- */
+        .container .navbar {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            width: 100%;
+            height: 56px;
+            padding: 0 28px;
+            background: var(--nav);
+            position: relative;
+            z-index: 100;
+        }
+
+        .container .navbar a {
+            color: rgba(255, 255, 255, 0.72);
+            text-decoration: none;
+            font-size: 15px;
+            padding: 7px 14px;
+            border-radius: 6px;
+            transition: background 0.15s, color 0.15s;
+        }
+
+        .container .navbar a:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.09);
+        }
+
+        .container .navbar .brand {
+            font-size: 18px;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: 0.3px;
+            padding: 0;
+            margin-right: 20px;
+        }
+
+        .container .navbar .brand em {
+            font-style: normal;
+            color: #35d0a5;
+        }
+
+        .container .navbar .brand:hover {
+            background: transparent;
+        }
+
+        .container .navbar .login {
+            margin-left: auto;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+        }
+
+        .container .navbar .login:hover {
+            background: var(--brand);
+            border-color: var(--brand);
+        }
+
+        /* ---------- 上半部分：题面 + 代码 ---------- */
+        .container .part1 {
+            display: flex;
+            width: 100%;
+            height: calc(100vh - 56px - 72px);
+            min-height: 420px;
+            background: #fff;
+        }
+
+        .container .part1 .left_desc {
+            flex: 1;
+            min-width: 0;
+            padding: 34px 38px 44px;
+            overflow-y: auto;
+            border-right: 1px solid var(--line);
+        }
+
+        .container .part1 .left_desc h4 {
+            font-size: 24px;
+            font-weight: 700;
+            line-height: 1.45;
+        }
+
+        .container .part1 .left_desc .meta {
+            display: inline-block;
+            margin-top: 14px;
+            padding: 4px 12px;
+            background: #eaf7f2;
+            color: var(--brand-dark);
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 999px;
+        }
+
+        .container .part1 .left_desc pre {
+            margin-top: 26px;
+            font-family: inherit;
+            font-size: 15px;
+            line-height: 1.85;
+            color: #44535b;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .container .part1 .right_code {
+            flex: 1;
+            min-width: 0;
+            position: relative;
+            background: #272822;
+        }
+
+        .container .part1 .right_code .ace_editor {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+        }
+
+        /* ---------- 下半部分：结果 + 提交 ---------- */
+        .container .part2 {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            width: 100%;
+            height: 72px;
+            padding: 0 28px;
+            background: #fff;
+            border-top: 1px solid var(--line);
+        }
+
+        .container .part2 .result {
+            flex: 1;
+            min-width: 0;
+            max-height: 58px;
+            overflow-y: auto;
+            font-size: 14px;
+            line-height: 1.5;
+            color: var(--ink-soft);
+        }
+
+        .container .part2 .result span {
+            font-weight: 600;
+        }
+
+        .container .part2 .result pre {
+            margin: 4px 0 0;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 13px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .container .part2 .btn-submit {
+            flex: none;
+            padding: 13px 42px;
+            background: var(--brand);
+            color: #fff;
+            font-size: 16px;
+            font-weight: 600;
+            border: 0;
+            border-radius: 9px;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.12s;
+        }
+
+        .container .part2 .btn-submit:hover {
+            color: #fff;
+            background: var(--brand-dark);
+        }
+
+        .container .part2 .btn-submit:active {
+            transform: scale(0.98);
+        }
+
+        @media (max-width: 900px) {
+            .container .part1 {
+                flex-direction: column;
+                height: auto;
+                min-height: 0;
+            }
+
+            .container .part1 .left_desc {
+                flex: none;
+                max-height: 46vh;
+                padding: 24px 20px 28px;
+                border-right: 0;
+                border-bottom: 1px solid var(--line);
+            }
+
+            .container .part1 .left_desc h4 {
+                font-size: 20px;
+            }
+
+            .container .part1 .right_code {
+                flex: none;
+                height: 420px;
+            }
+
+            .container .part2 {
+                height: 68px;
+                padding: 0 16px;
+            }
+
+            .container .part2 .btn-submit {
+                padding: 12px 28px;
+                font-size: 15px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <!-- 导航栏，功能不实现 -->
+        <div class="navbar">
+            <a class="brand" href="/">Bear<em>OJ</em></a>
+            <a href="/">首页</a>
+            <a href="/all_questions">题库</a>
+            <a href="#">竞赛</a>
+            <a href="#">讨论</a>
+            <a href="#">求职</a>
+            <a class="login" href="#">登录</a>
+        </div>
+
+        <!-- 左右呈现：题目描述和预设代码 -->
+        <div class="part1">
+            <div class="left_desc">
+                <h4>{{number}}. {{title}}</h4>
+                <div class="meta">{{star}}</div>
+                <pre>{{desc}}</pre>
+            </div>
+            <div class="right_code">
+                <pre id="code" class="ace_editor"><textarea class="ace_text-input">{{pre_code}}</textarea></pre>
+            </div>
+        </div>
+
+        <!-- 提交并且得到结果，并显示 -->
+        <div class="part2">
+            <div class="result" id="result">等待提交</div>
+            <button class="btn-submit" onclick="submit()">提交代码</button>
+        </div>
+    </div>
+
+    <script>
+        // 初始化对象
+        var editor = ace.edit("code");
+        // 设置风格和语言（更多风格和语言，请到 github 上相应目录查看）
+        // 主题大全：http://www.manongjc.com/detail/25-cfpdrwkkivkikmk.html
+        editor.setTheme("ace/theme/monokai");
+        editor.session.setMode("ace/mode/c_cpp");
+        // 字体大小
+        editor.setFontSize(16);
+        // 设置默认制表符的大小
+        editor.getSession().setTabSize(4);
+        // 设置只读（true 时只读，用于展示代码）
+        editor.setReadOnly(false);
+        // 启用提示菜单
+        ace.require("ace/ext/language_tools");
+        editor.setOptions({
+            enableBasicAutocompletion: true,
+            enableSnippets: true,
+            enableLiveAutocompletion: true
+        });
+
+        async function submit() {
+            const button = document.querySelector(".btn-submit");
+            if (button.disabled) return;
+            button.disabled = true;
+            const output = jQuery("#result");
+            output.text("正在提交…");
+            try {
+                const ticket = await $.ajax({
+                    method: "POST",
+                    url: "/judge/{{number}}",
+                    contentType: "application/json;charset=utf-8",
+                    dataType: "json",
+                    timeout: 10000,
+                    data: JSON.stringify({ code: editor.getSession().getValue() })
+                });
+                output.text("已提交，等待判题…");
+                let delay = 300;
+                let failures = 0;
+                for (;;) {
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    let data;
+                    try {
+                        data = await $.ajax({
+                            url: "/result/" + ticket.submission_id,
+                            headers: { "X-Result-Token": ticket.token },
+                            dataType: "json",
+                            timeout: 10000
+                        });
+                        failures = 0;
+                    } catch (err) {
+                        if (err.status === 404 || ++failures > 3) throw err;
+                        output.text("查询失败，正在重试…");
+                        delay = 2000;
+                        continue;
+                    }
+                    if (data.state === "FINISHED" || data.state === "FAILED") {
+                        show_result(data);
+                        break;
+                    }
+                    output.text(data.state === "PENDING" ? "排队中…" : "正在编译运行…");
+                    delay = Math.min(delay * 1.5, 2000);
+                }
+            } catch (err) {
+                output.text(err.status === 413 ? "提交内容过大" :
+                    (err.responseJSON && err.responseJSON.result) || "请求失败，请检查网络。任务可能仍在运行。");
+            } finally {
+                button.disabled = false;
+            }
+
+            function show_result(data) {
+                var result_show = $("#result");
+                result_show.empty();
+
+                // 后端返回契约(compiler_and_run.hpp):
+                //   code   int    0成功 / -1空代码 / -2未知或运行出错 / -3编译错误
+                //                 / 6内存超限 / 24CPU超时 / 8浮点溢出
+                //   result string 人类可读原因(-3 时是编译器报错原文)
+                //   stdout string 仅 code==0
+                //   stderr string 仅 code==0
+                var label = $("<span>", { text: data.result || "无结果" });
+                label.css("color", data.code == 0 ? "#12a37f" : "#d9534f");
+                label.appendTo(result_show);
+
+                if (data.code == 0) {
+                    if (data.stdout) {
+                        $("<pre>", { text: data.stdout }).appendTo(result_show);
+                    }
+                    if (data.stderr) {
+                        $("<pre>", { text: data.stderr }).appendTo(result_show);
+                    }
+                }
+                else {
+                    // 编译运行出错,do nothing​
+                }
+            }
+
+        }
+    </script>
+</body>
+
+</html>

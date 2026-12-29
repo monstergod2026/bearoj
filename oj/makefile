@@ -9,3 +9,9 @@ run: oj_run.cpp $(wildcard *.hpp ../comm/*.hpp) ../comm/httplib.h
 .PHONY:clean
 clean:
 	rm -rf run;
+
+.PHONY: test
+test:
+	@set -e; bin=$$(mktemp); trap 'rm -f "$$bin"' EXIT; \
+	g++ -std=c++11 tests/judge_queue_test.cpp -ljsoncpp -pthread -o "$$bin"; \
+	timeout 10s "$$bin"

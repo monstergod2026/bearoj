@@ -72,5 +72,6 @@ Testing/
 /oj/run
 /compiler_service/Temp/
 /oj/question/
-/oj/template/
+/oj/template/*
+!/oj/template/onequestion.html
 /oj/wwwroot/

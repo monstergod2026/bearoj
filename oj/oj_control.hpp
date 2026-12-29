@@ -216,20 +216,9 @@ public:
         return false;
     }
 
-    bool Judge(const string& id, const string& in_json, string* out)
+    bool Judge(const string& id, const string& code, Json::Value* out)
     {
-        Json::Value in_value;
         Json::Reader reader;
-        if (!reader.parse(in_json, in_value) || !in_value.isObject() || !in_value["code"].isString())
-        {
-            return JudgeError("提交格式错误", out);
-        }
-        string code = in_value["code"].asString();
-        if (code.empty())
-        {
-            return JudgeError("提交的代码是空", out);
-        }
-
         question q;
         if (!model_.GetNumQusetion(id, &q))
         {
@@ -256,6 +245,7 @@ public:
             {
                 Client clt(m->GetIp(), m->GetPort());
                 clt.set_connection_timeout(2);
+                clt.set_payload_max_length(256 * 1024);
                 clt.set_read_timeout(std::max<time_t>(60, static_cast<time_t>(q.cpu_limit) + 30));
                 clt.set_write_timeout(5);
                 res = clt.Post("/compiler_and_run", outfile, "application/json");
@@ -273,7 +263,7 @@ public:
                 if (reader.parse(res->body, result) && result.isObject() &&
                     result["code"].isInt() && result["result"].isString())
                 {
-                    *out = res->body;
+                    *out = std::move(result);
                     Log(info) << "运行主机 " << choice.id << " " << m->GetIp() << ":" << m->GetPort()
                               << " 当前负载 " << balance << endl;
                     return true;
@@ -289,13 +279,12 @@ public:
     }
 
 private:
-    bool JudgeError(const string& message, string* out)
+    bool JudgeError(const string& message, Json::Value* out)
     {
         Json::Value value;
         value["code"] = -4;
         value["result"] = message;
-        Json::FastWriter writer;
-        *out = writer.write(value);
+        *out = std::move(value);
         return false;
     }
 
