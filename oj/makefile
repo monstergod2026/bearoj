@@ -1,10 +1,10 @@
-# 根据 oj_control.hpp 当前包含的 Model 决定是否链接 MySQL
-ifneq ($(shell grep -E '^[[:space:]]*#[[:space:]]*include[[:space:]]*"oj_model_mysql.hpp"' oj_control.hpp),)
+# 根据 oj_control.h 当前包含的 Model 决定是否链接 MySQL
+ifneq ($(shell grep -E '^[[:space:]]*#[[:space:]]*include[[:space:]]*"oj_model_mysql.h"' oj_control.h),)
 MYSQL_CFLAGS = $(shell mysql_config --cflags)
 MYSQL_LIBS = $(shell mysql_config --libs)
 endif
 
-run: oj_run.cpp $(wildcard *.hpp ../comm/*.hpp) ../comm/httplib.h
+run: oj_run.cpp $(wildcard *.h ../comm/*.h) ../comm/httplib.h
 	g++ -o $@ $< -std=c++11 $(MYSQL_CFLAGS) -lctemplate -lpthread -ljsoncpp $(MYSQL_LIBS)
 .PHONY:clean
 clean:

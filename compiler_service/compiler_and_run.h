@@ -1,55 +1,59 @@
 #pragma once
-#include "compiler.hpp"
-#include "runservice.hpp"
+#include "compiler.h"
+#include "run_service.h"
 #include <jsoncpp/json/json.h>
 #include <string>
-namespace core_compiler_and_run
+namespace bear
 {
-using namespace core_compiler;
-using namespace core_runservice;
-class compiler_and_run
+namespace oj
+{
+namespace judge
+{
+using namespace bear::oj::compiler;
+using namespace bear::oj::runner;
+class CompilerAndRun
 {
 public:
-    compiler_and_run();
-    ~compiler_and_run();
+    CompilerAndRun();
+    ~CompilerAndRun();
     //清理文件
     static void RemoveAllTemp(const string& filename)
     {
         //删除可能生成的文件 .cpp .comperr .exe .stdin .stdout .stderr
-        string _source = PathUtil::GetSourcePatn(filename);
-        if (FileUtil::IfFileExist(_source))
+        string source_path = PathUtil::GetSourcePath(filename);
+        if (FileUtil::FileExists(source_path))
         {
-            unlink(_source.c_str());
+            unlink(source_path.c_str());
         }
 
-        string _comperr = PathUtil::GetComperrPatn(filename);
-        if (FileUtil::IfFileExist(_comperr))
+        string compile_error_path = PathUtil::GetCompileErrorPath(filename);
+        if (FileUtil::FileExists(compile_error_path))
         {
-            unlink(_comperr.c_str());
+            unlink(compile_error_path.c_str());
         }
 
-        string _exe = PathUtil::GetExePatn(filename);
-        if (FileUtil::IfFileExist(_exe))
+        string executable_path = PathUtil::GetExePath(filename);
+        if (FileUtil::FileExists(executable_path))
         {
-            unlink(_exe.c_str());
+            unlink(executable_path.c_str());
         }
 
-        string _stderr = PathUtil::GetStderrPath(filename);
-        if (FileUtil::IfFileExist(_stderr))
+        string stderr_path = PathUtil::GetStderrPath(filename);
+        if (FileUtil::FileExists(stderr_path))
         {
-            unlink(_stderr.c_str());
+            unlink(stderr_path.c_str());
         }
 
-        string _stdin = PathUtil::GetStdinPath(filename);
-        if (FileUtil::IfFileExist(_stdin))
+        string stdin_path = PathUtil::GetStdinPath(filename);
+        if (FileUtil::FileExists(stdin_path))
         {
-            unlink(_stdin.c_str());
+            unlink(stdin_path.c_str());
         }
 
-        string _stdout = PathUtil::GetStdoutPath(filename);
-        if (FileUtil::IfFileExist(_stdout))
+        string stdout_path = PathUtil::GetStdoutPath(filename);
+        if (FileUtil::FileExists(stdout_path))
         {
-            unlink(_stdout.c_str());
+            unlink(stdout_path.c_str());
         }
     }
     //状态码转为原因
@@ -69,7 +73,7 @@ public:
             desc = "编译运行服务出错";
             break;
         case -3:
-            if (!FileUtil::ReadFile(PathUtil::GetComperrPatn(filename), &desc, true) || desc.empty())
+            if (!FileUtil::ReadFile(PathUtil::GetCompileErrorPath(filename), &desc, true) || desc.empty())
             {
                 desc = "编译失败";
             }
@@ -104,8 +108,8 @@ public:
         int mem_limit = 0;
         int status_code = 0;
         int result_code = 0;
-        if (!reader.parse(in_json, in_value) || !in_value.isObject() ||
-            !in_value["code"].isString() || !in_value["cpu_limit"].isInt() || !in_value["mem_limit"].isInt())
+        if (!reader.parse(in_json, in_value) || !in_value.isObject() || !in_value["code"].isString() ||
+            !in_value["cpu_limit"].isInt() || !in_value["mem_limit"].isInt())
         {
             status_code = -4;
             goto END;
@@ -126,9 +130,9 @@ public:
             goto END;
         }
 
-        filename = FileUtil::UniqFileName();
+        filename = FileUtil::UniqueFileName();
 
-        if (!FileUtil::WriteFile(PathUtil::GetSourcePatn(filename), code))
+        if (!FileUtil::WriteFile(PathUtil::GetSourcePath(filename), code))
         {
             status_code = -2; //写文件失败
             goto END;
@@ -140,7 +144,7 @@ public:
             goto END;
         }
 
-        result_code = Runservice::GetRunStatue(filename, cpu_limit, mem_limit);
+        result_code = RunService::GetRunStatus(filename, cpu_limit, mem_limit);
         if (result_code == 0)
         {
             //运行成功
@@ -181,4 +185,6 @@ public:
     }
 };
 
-} // namespace core_compiler_and_run
+} // namespace judge
+} // namespace oj
+} // namespace bear

@@ -13,61 +13,65 @@
 #include <unistd.h>
 #include <vector>
 using std::string;
-namespace core_util
+namespace bear
+{
+namespace oj
+{
+namespace util
 {
 using std::vector;
 class TimeUtil
 {
 public:
     //获取时间戳
-    static string GetTimeStamp()
+    static string GetTimestamp()
     {
-        struct timeval _time;
-        gettimeofday(&_time, nullptr);
-        return std::to_string(_time.tv_sec);
+        struct timeval now;
+        gettimeofday(&now, nullptr);
+        return std::to_string(now.tv_sec);
     }
 
     //获取毫秒级时间戳
     static string GetTimeMs()
     {
-        struct timeval _time;
-        gettimeofday(&_time, nullptr);
-        return std::to_string(_time.tv_sec * 1000 + _time.tv_usec / 1000);
+        struct timeval now;
+        gettimeofday(&now, nullptr);
+        return std::to_string(now.tv_sec * 1000 + now.tv_usec / 1000);
     }
 };
 class PathUtil
 {
 
     //获取具体路径
-    static string GetFilePath(const string& compilefile, const char* filetype)
+    static string GetFilePath(const string& compile_file, const char* file_type)
     {
         string path = "./Temp/";
-        path += compilefile;
-        path += filetype;
+        path += compile_file;
+        path += file_type;
         return path;
     }
 
 public:
     //编译输出
-    static string GetSourcePatn(const string& compilefile) { return GetFilePath(compilefile, ".cpp"); }
-    static string GetExePatn(const string& compilefile) { return GetFilePath(compilefile, ".exe"); }
-    static string GetComperrPatn(const string& compilefile) { return GetFilePath(compilefile, ".comperr"); }
+    static string GetSourcePath(const string& compile_file) { return GetFilePath(compile_file, ".cpp"); }
+    static string GetExePath(const string& compile_file) { return GetFilePath(compile_file, ".exe"); }
+    static string GetCompileErrorPath(const string& compile_file) { return GetFilePath(compile_file, ".comperr"); }
     //运行输出
-    static string GetStdinPath(const string& compilefile) { return GetFilePath(compilefile, ".stdin"); }
-    static string GetStdoutPath(const string& compilefile) { return GetFilePath(compilefile, ".stdout"); }
-    static string GetStderrPath(const string& compilefile) { return GetFilePath(compilefile, ".stderr"); }
+    static string GetStdinPath(const string& compile_file) { return GetFilePath(compile_file, ".stdin"); }
+    static string GetStdoutPath(const string& compile_file) { return GetFilePath(compile_file, ".stdout"); }
+    static string GetStderrPath(const string& compile_file) { return GetFilePath(compile_file, ".stderr"); }
 };
 
 class FileUtil
 {
 public:
     //判断文件是否存在
-    static bool IfFileExist(const string& filename)
+    static bool FileExists(const string& filename)
     {
 
         struct stat st;
-        int _id = stat(filename.c_str(), &st);
-        if (_id == 0)
+        int stat_result = stat(filename.c_str(), &st);
+        if (stat_result == 0)
         {
             return true;
         }
@@ -78,7 +82,7 @@ public:
     }
 
     //获取唯一文件名
-    static string UniqFileName()
+    static string UniqueFileName()
     {
         static std::atomic<int> num(0);
         const int id = ++num;
@@ -86,9 +90,9 @@ public:
     }
 
     //写文件
-    static bool WriteFile(const string& compilefile, const string& code)
+    static bool WriteFile(const string& compile_file, const string& code)
     {
-        std::ofstream fout(compilefile);
+        std::ofstream fout(compile_file);
         if (!fout.is_open())
         {
             return false;
@@ -99,10 +103,10 @@ public:
     }
 
     //读文件
-    static bool ReadFile(const string& compilefile, string* out, bool keep)
+    static bool ReadFile(const string& compile_file, string* out, bool keep)
     {
         out->clear();
-        std::ifstream fin(compilefile);
+        std::ifstream fin(compile_file);
         if (!fin.is_open())
         {
             return false;
@@ -127,4 +131,6 @@ public:
     }
 };
 
-} // namespace core_util
+} // namespace util
+} // namespace oj
+} // namespace bear

@@ -1,17 +1,21 @@
 #pragma once
-#include <jsoncpp/json/json.h>
-#include <sys/random.h>
 #include <condition_variable>
 #include <functional>
+#include <jsoncpp/json/json.h>
 #include <mutex>
 #include <queue>
 #include <stdexcept>
 #include <string>
+#include <sys/random.h>
 #include <thread>
 #include <unordered_map>
 #include <vector>
 
-namespace core_control
+namespace bear
+{
+namespace oj
+{
+namespace control
 {
 class JudgeQueue
 {
@@ -30,7 +34,9 @@ class JudgeQueue
 
 public:
     explicit JudgeQueue(Judge judge, size_t workers = 3, size_t capacity = 64, size_t history = 256)
-        : judge_(std::move(judge)), capacity_(capacity), history_(history)
+        : judge_(std::move(judge))
+        , capacity_(capacity)
+        , history_(history)
     {
         if (!workers || !capacity || !history)
             throw std::invalid_argument("判题线程数、队列长度和结果容量必须为正");
@@ -155,4 +161,6 @@ private:
     std::unordered_map<string, Record> records_;
     std::vector<std::thread> workers_;
 };
-} // namespace core_control
+} // namespace control
+} // namespace oj
+} // namespace bear

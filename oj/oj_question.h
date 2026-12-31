@@ -1,9 +1,13 @@
 #pragma once
 #include <string>
 
-namespace core_model
+namespace bear
 {
-struct question
+namespace oj
+{
+namespace model
+{
+struct Question
 {
     std::string id;
     std::string title;
@@ -14,4 +18,6 @@ struct question
     std::string header;
     std::string tail;
 };
-} // namespace core_model
+} // namespace model
+} // namespace oj
+} // namespace bear

@@ -1,4 +1,4 @@
-#include "../judge_queue.hpp"
+#include "../judge_queue.h"
 #include <cassert>
 #include <future>
 
@@ -8,8 +8,9 @@ int main()
     auto gate = release.get_future();
     int calls = 0;
     {
-        core_control::JudgeQueue queue(
-            [&](const std::string&, const std::string& code, Json::Value* out) {
+        bear::oj::control::JudgeQueue queue(
+            [&](const std::string&, const std::string& code, Json::Value* out)
+            {
                 ++calls;
                 if (code == "slow")
                 {
@@ -20,13 +21,14 @@ int main()
                     throw std::runtime_error("test");
                 (*out)["result"] = code;
                 return true;
-            }, 1, 1, 1);
+            },
+            1, 1, 1);
 
         Json::Value first, second, third, result;
-        auto lookup = [&](const Json::Value& ticket) {
-            return queue.Lookup(ticket["submission_id"].asString(), ticket["token"].asString(), &result);
-        };
-        auto wait_for = [&](const Json::Value& ticket, const char* state) {
+        auto lookup = [&](const Json::Value& ticket)
+        { return queue.Lookup(ticket["submission_id"].asString(), ticket["token"].asString(), &result); };
+        auto wait_for = [&](const Json::Value& ticket, const char* state)
+        {
             for (int i = 0; i < 2000; ++i)
             {
                 if (lookup(ticket) && result["state"] == state)

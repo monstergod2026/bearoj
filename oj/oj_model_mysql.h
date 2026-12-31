@@ -1,6 +1,6 @@
 #pragma once
-#include "../comm/log.hpp"
-#include "oj_question.hpp"
+#include "../comm/log.h"
+#include "oj_question.h"
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -13,9 +13,13 @@
 #include <utility>
 #include <vector>
 
-namespace core_model
+namespace bear
 {
-using namespace core_log;
+namespace oj
+{
+namespace model
+{
+using namespace bear::oj::logging;
 using std::string;
 using std::vector;
 
@@ -37,11 +41,11 @@ public:
     using Connection = std::unique_ptr<MYSQL, ReturnConnection>;
 
     MysqlPool()
-        : _idle(4, nullptr)
-        , _host(Config("BEAROJ_MYSQL_HOST", "127.0.0.1"))
-        , _user(Config("BEAROJ_MYSQL_USER", "sleepybear"))
-        , _password(Config("BEAROJ_MYSQL_PASSWORD", ""))
-        , _database(Config("BEAROJ_MYSQL_DB", "oj"))
+        : idle_(4, nullptr)
+        , host_(Config("BEAROJ_MYSQL_HOST", "127.0.0.1"))
+        , user_(Config("BEAROJ_MYSQL_USER", "sleepybear"))
+        , password_(Config("BEAROJ_MYSQL_PASSWORD", ""))
+        , database_(Config("BEAROJ_MYSQL_DB", "oj"))
     {
         const char* port = Config("BEAROJ_MYSQL_PORT", "3306");
         char* end = nullptr;
@@ -50,7 +54,7 @@ public:
         {
             throw std::runtime_error("MySQL 端口配置错误");
         }
-        _port = static_cast<unsigned int>(value);
+        port_ = static_cast<unsigned int>(value);
 
         //先在主线程初始化客户端库，再启动处理请求的线程
         static struct MysqlLibrary
@@ -68,7 +72,7 @@ public:
 
     ~MysqlPool()
     {
-        for (MYSQL* my : _idle)
+        for (MYSQL* my : idle_)
         {
             if (my)
             {
@@ -98,14 +102,14 @@ public:
 
         MYSQL* my = nullptr;
         {
-            std::unique_lock<std::mutex> lock(_mtx);
-            if (!_cv.wait_for(lock, std::chrono::seconds(2), [this] { return !_idle.empty(); }))
+            std::unique_lock<std::mutex> lock(mutex_);
+            if (!cv_.wait_for(lock, std::chrono::seconds(2), [this] { return !idle_.empty(); }))
             {
-                Log(warning) << "等待 MySQL 连接超时" << std::endl;
+                BEAR_OJ_LOG(warning) << "等待 MySQL 连接超时" << std::endl;
                 return Connection(nullptr, {this});
             }
-            my = _idle.back();
-            _idle.pop_back();
+            my = idle_.back();
+            idle_.pop_back();
         }
 
         //空位第一次使用时建连接，失效的连接重新建立
@@ -131,7 +135,7 @@ private:
         MYSQL* my = mysql_init(nullptr);
         if (!my)
         {
-            Log(error) << "创建 MySQL 连接句柄失败" << std::endl;
+            BEAR_OJ_LOG(error) << "创建 MySQL 连接句柄失败" << std::endl;
             return nullptr;
         }
 
@@ -139,11 +143,11 @@ private:
         mysql_options(my, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
         mysql_options(my, MYSQL_OPT_READ_TIMEOUT, &timeout);
         mysql_options(my, MYSQL_OPT_WRITE_TIMEOUT, &timeout);
-        if (!mysql_real_connect(my, _host.c_str(), _user.c_str(), _password.c_str(),
-                                _database.c_str(), _port, nullptr, 0) ||
+        if (!mysql_real_connect(my, host_.c_str(), user_.c_str(), password_.c_str(), database_.c_str(), port_, nullptr,
+                                0) ||
             mysql_set_character_set(my, "utf8mb4") != 0)
         {
-            Log(error) << "连接 MySQL 失败 " << mysql_error(my) << std::endl;
+            BEAR_OJ_LOG(error) << "连接 MySQL 失败 " << mysql_error(my) << std::endl;
             mysql_close(my);
             return nullptr;
         }
@@ -153,36 +157,36 @@ private:
     void PutBack(MYSQL* my)
     {
         {
-            std::lock_guard<std::mutex> lock(_mtx);
-            _idle.push_back(my);
+            std::lock_guard<std::mutex> lock(mutex_);
+            idle_.push_back(my);
         }
-        _cv.notify_one();
+        cv_.notify_one();
     }
 
-    vector<MYSQL*> _idle;
-    string _host;
-    string _user;
-    string _password;
-    string _database;
-    unsigned int _port;
-    std::mutex _mtx;
-    std::condition_variable _cv;
+    vector<MYSQL*> idle_;
+    string host_;
+    string user_;
+    string password_;
+    string database_;
+    unsigned int port_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
 };
 
 class Model
 {
 public:
     // 写法一：题目列表没有外部参数，直接执行固定 SQL。
-    bool GetAllQuestion(vector<question>* out)
+    bool GetAllQuestions(vector<Question>* out)
     {
-        auto my = _pool.GetConnection();
+        auto my = pool_.GetConnection();
         if (!my)
             return false;
 
         const char* sql = "SELECT id, title, star FROM questions";
         if (mysql_query(my.get(), sql) != 0)
         {
-            Log(error) << "查询题目列表失败 " << mysql_error(my.get()) << std::endl;
+            BEAR_OJ_LOG(error) << "查询题目列表失败 " << mysql_error(my.get()) << std::endl;
             return false;
         }
 
@@ -190,12 +194,12 @@ public:
         std::unique_ptr<MYSQL_RES, decltype(&mysql_free_result)> res(mysql_store_result(my.get()), mysql_free_result);
         if (!res)
         {
-            Log(error) << "读取题目列表失败 " << mysql_error(my.get()) << std::endl;
+            BEAR_OJ_LOG(error) << "读取题目列表失败 " << mysql_error(my.get()) << std::endl;
             return false;
         }
         while (MYSQL_ROW row = mysql_fetch_row(res.get()))
         {
-            question q{};
+            Question q{};
             q.id = row[0];
             q.title = row[1];
             q.level = row[2];
@@ -205,7 +209,7 @@ public:
     }
 
     // 写法二：题号来自请求，先检查输入，再将数值绑定到 SQL 的 ? 上。
-    bool GetNumQusetion(const string& id, question* ques)
+    bool GetQuestionById(const string& id, Question* ques)
     {
         if (id.empty() || id.size() > 10 ||
             !std::all_of(id.begin(), id.end(), [](char c) { return c >= '0' && c <= '9'; }))
@@ -215,7 +219,7 @@ public:
             return false;
         int number = static_cast<int>(value);
 
-        auto my = _pool.GetConnection();
+        auto my = pool_.GetConnection();
         if (!my)
             return false;
 
@@ -223,14 +227,14 @@ public:
         std::unique_ptr<MYSQL_STMT, decltype(&mysql_stmt_close)> stmt(mysql_stmt_init(my.get()), mysql_stmt_close);
         if (!stmt)
         {
-            Log(error) << "创建预处理语句失败 " << mysql_error(my.get()) << std::endl;
+            BEAR_OJ_LOG(error) << "创建预处理语句失败 " << mysql_error(my.get()) << std::endl;
             return false;
         }
         const char sql[] = "SELECT title, star, question_desc, header, tail, time_limit, mem_limit "
                            "FROM questions WHERE id = ?";
         if (mysql_stmt_prepare(stmt.get(), sql, sizeof(sql) - 1) != 0)
         {
-            Log(error) << "预处理题目查询失败 " << mysql_stmt_error(stmt.get()) << std::endl;
+            BEAR_OJ_LOG(error) << "预处理题目查询失败 " << mysql_stmt_error(stmt.get()) << std::endl;
             return false;
         }
 
@@ -240,12 +244,12 @@ public:
         param.buffer = &number;
         if (mysql_stmt_bind_param(stmt.get(), &param) != 0 || mysql_stmt_execute(stmt.get()) != 0)
         {
-            Log(error) << "执行题目查询失败 " << mysql_stmt_error(stmt.get()) << std::endl;
+            BEAR_OJ_LOG(error) << "执行题目查询失败 " << mysql_stmt_error(stmt.get()) << std::endl;
             return false;
         }
 
         // 3. 输出绑定按 SELECT 列顺序排列。主键唯一，找到一行即可。
-        question q{};
+        Question q{};
         q.id = std::to_string(number);
         if (!FetchQuestion(stmt.get(), q))
             return false;
@@ -254,7 +258,7 @@ public:
     }
 
 private:
-    static bool FetchQuestion(MYSQL_STMT* stmt, question& q)
+    static bool FetchQuestion(MYSQL_STMT* stmt, Question& q)
     {
         MYSQL_BIND columns[7]{};
         string* text[] = {&q.title, &q.level, &q.desc, &q.header, &q.tail};
@@ -271,7 +275,7 @@ private:
         columns[6].buffer = &q.mem_limit;
         if (mysql_stmt_bind_result(stmt, columns) != 0)
         {
-            Log(error) << "绑定题目结果失败 " << mysql_stmt_error(stmt) << std::endl;
+            BEAR_OJ_LOG(error) << "绑定题目结果失败 " << mysql_stmt_error(stmt) << std::endl;
             return false;
         }
 
@@ -281,7 +285,7 @@ private:
         // 第一次只取文本长度，非空文本可能使 fetch 返回 MYSQL_DATA_TRUNCATED。
         if (status != 0 && status != MYSQL_DATA_TRUNCATED)
         {
-            Log(error) << "读取题目失败 " << mysql_stmt_error(stmt) << std::endl;
+            BEAR_OJ_LOG(error) << "读取题目失败 " << mysql_stmt_error(stmt) << std::endl;
             return false;
         }
 
@@ -295,13 +299,15 @@ private:
             columns[i].buffer_length = lengths[i];
             if (mysql_stmt_fetch_column(stmt, &columns[i], i, 0) != 0)
             {
-                Log(error) << "读取题目文本失败 " << mysql_stmt_error(stmt) << std::endl;
+                BEAR_OJ_LOG(error) << "读取题目文本失败 " << mysql_stmt_error(stmt) << std::endl;
                 return false;
             }
         }
         return true;
     }
 
-    MysqlPool _pool;
+    MysqlPool pool_;
 };
-} // namespace core_model
+} // namespace model
+} // namespace oj
+} // namespace bear

@@ -1,10 +1,14 @@
 #pragma once
-#include "oj_question.hpp"
-#include <vector>
+#include "oj_question.h"
 #include <ctemplate/template.h>
-namespace core_view
+#include <vector>
+namespace bear
 {
-using namespace core_model;
+namespace oj
+{
+namespace view
+{
+using namespace bear::oj::model;
 using std::string;
 using std::vector;
 class View
@@ -12,7 +16,7 @@ class View
 public:
     View() {}
     ~View() {}
-    bool AllAppendHtml(const vector<question>& arr, string* out_html)
+    bool AllAppendHtml(const vector<Question>& arr, string* out_html)
     {
         ctemplate::TemplateDictionary dict("test");
         for (const auto& e : arr)
@@ -28,7 +32,7 @@ public:
         //渲染
         return tp && tp->Expand(out_html, &dict);
     }
-    bool OneAppendHtml(const question& q, string* out_html)
+    bool OneAppendHtml(const Question& q, string* out_html)
     {
         ctemplate::TemplateDictionary dict("test");
 
@@ -43,4 +47,6 @@ public:
         return tp && tp->Expand(out_html, &dict);
     }
 };
-} // namespace core_view
+} // namespace view
+} // namespace oj
+} // namespace bear

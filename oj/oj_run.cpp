@@ -1,11 +1,11 @@
-#include <sstream>
-#include "judge_queue.hpp"
 #include "../comm/httplib.h"
-#include "oj_control.hpp"
+#include "judge_queue.h"
+#include "oj_control.h"
 #include <iostream>
+#include <sstream>
 #include <string>
 using namespace httplib;
-using namespace core_control;
+using namespace bear::oj::control;
 using std::string;
 int main()
 try
@@ -44,9 +44,10 @@ try
                     {
                         valid = Json::parseFromStream(parser, body, &input, nullptr);
                     }
-                    catch (const Json::Exception&) {}
-                    if (!valid || !input.isObject() || !input["code"].isString() ||
-                        input["code"].asString().empty())
+                    catch (const Json::Exception&)
+                    {
+                    }
+                    if (!valid || !input.isObject() || !input["code"].isString() || input["code"].asString().empty())
                     {
                         res.status = 400;
                         reply["result"] = "请提交包含非空 code 字符串的 JSON";
@@ -78,13 +79,13 @@ try
     server.set_base_dir("./wwwroot");
     if (!server.listen("0.0.0.0", 8080))
     {
-        Log(error) << "OJ 启动失败" << std::endl;
+        BEAR_OJ_LOG(error) << "OJ 启动失败" << std::endl;
         return 1;
     }
     return 0;
 }
 catch (const std::exception& e)
 {
-    Log(error) << e.what() << std::endl;
+    BEAR_OJ_LOG(error) << e.what() << std::endl;
     return 1;
 }

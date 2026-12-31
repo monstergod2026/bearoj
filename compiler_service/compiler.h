@@ -1,6 +1,6 @@
 #pragma once
-#include "../comm/log.hpp"
-#include "../comm/util.hpp"
+#include "../comm/log.h"
+#include "../comm/util.h"
 #include <cerrno>
 #include <fcntl.h>
 #include <iostream>
@@ -10,25 +10,29 @@
 #include <sys/wait.h>
 #include <unistd.h>
 using std::string;
-namespace core_compiler
+namespace bear
 {
-using namespace core_util;
-using namespace core_log;
+namespace oj
+{
+namespace compiler
+{
+using namespace bear::oj::util;
+using namespace bear::oj::logging;
 class Compiler
 {
 public:
     Compiler();
     ~Compiler();
-    static bool CompileProgram(const string& compilefile)
+    static bool CompileProgram(const string& compile_file)
     {
-        string source = PathUtil::GetSourcePatn(compilefile);
-        string exe = PathUtil::GetExePatn(compilefile);
-        string comperr = PathUtil::GetComperrPatn(compilefile);
+        string source = PathUtil::GetSourcePath(compile_file);
+        string exe = PathUtil::GetExePath(compile_file);
+        string comperr = PathUtil::GetCompileErrorPath(compile_file);
 
         pid_t pid = fork();
         if (pid < 0)
         {
-            Log(error) << "创建编译子进程失败" << std::endl;
+            BEAR_OJ_LOG(error) << "创建编译子进程失败" << std::endl;
             return false;
         }
         if (pid == 0)
@@ -54,12 +58,14 @@ public:
             result = waitpid(pid, &status, 0);
         } while (result < 0 && errno == EINTR);
 
-        if (result < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !FileUtil::IfFileExist(exe))
+        if (result < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || !FileUtil::FileExists(exe))
         {
-            Log(warning) << "没有编译出程序" << std::endl;
+            BEAR_OJ_LOG(warning) << "没有编译出程序" << std::endl;
             return false;
         }
         return true;
     }
 };
-} // namespace core_compiler
+} // namespace compiler
+} // namespace oj
+} // namespace bear

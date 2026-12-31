@@ -32,9 +32,9 @@ flowchart LR
 
 | MVC 层 | 源码 | 职责 |
 | --- | --- | --- |
-| Model | [`oj_model_mysql.hpp`](oj/oj_model_mysql.hpp)、[`oj_model.hpp`](oj/oj_model.hpp) | 读取题目列表、题目详情和判题所需的数据 |
-| View | [`oj_view.hpp`](oj/oj_view.hpp) | 用 ctemplate 渲染题目列表页和题目详情页 |
-| Controller | [`oj_control.hpp`](oj/oj_control.hpp) | 协调题库查询和页面渲染，处理代码提交并选择编译节点 |
+| Model | [`oj_model_mysql.h`](oj/oj_model_mysql.h)、[`oj_model.h`](oj/oj_model.h) | 读取题目列表、题目详情和判题所需的数据 |
+| View | [`oj_view.h`](oj/oj_view.h) | 用 ctemplate 渲染题目列表页和题目详情页 |
+| Controller | [`oj_control.h`](oj/oj_control.h) | 协调题库查询和页面渲染，处理代码提交并选择编译节点 |
 
 调度线程出队并释放队列锁后，Controller 通过 Model 读取题目，将测试代码拼接到用户代码后，再选一个编译节点发起评测。节点将编译和运行结果以 JSON 返回，浏览器根据响应展示编译错误、运行异常或逐用例结果。
 
@@ -54,7 +54,7 @@ flowchart LR
 2. `GET /result/{submission_id}` 携带请求头 `X-Result-Token: <token>`。令牌是本次提交的查询凭证，勿放入 URL。凭证错误、记录已淘汰或不存在都返回 404。
 3. 读取 `state`。排队为 `PENDING`，执行中为 `RUNNING`。有效评测响应为 `FINISHED`，保留原有的 `code`、`result` 等字段，编译错误也属于这一状态。题目读取失败、无可用节点或调度异常为 `FAILED`，错误码为 -4。页面只重试查询，不自动重复提交。
 
-[JudgeQueue](oj/judge_queue.hpp) 默认启动 3 个线程，另允许 64 个任务排队。满时立即返回 503 和 `Retry-After: 2`。调度线程出队后才查询题目、选择节点，等待节点期间不持有队列锁。单次节点响应限制为 256 KiB。正常析构时停止接收并处理剩余任务，强制终止进程无法保证完成。
+[JudgeQueue](oj/judge_queue.h) 默认启动 3 个线程，另允许 64 个任务排队。满时立即返回 503 和 `Retry-After: 2`。调度线程出队后才查询题目、选择节点，等待节点期间不持有队列锁。单次节点响应限制为 256 KiB。正常析构时停止接收并处理剩余任务，强制终止进程无法保证完成。
 
 状态仅在单个 OJ 进程内保存，按完成顺序保留最近 256 条终态记录。重启会丢失任务和结果。当前没有账户级提交历史或持久化恢复。
 
@@ -63,7 +63,7 @@ flowchart LR
 
 编译耗时随提交内容变化。即使各节点收到的请求总数相同，尚未完成的任务数也可能相差很大。BearOJ 用每个节点的**在途请求数**估计当前负载。
 
-在 [LoadBalance](oj/oj_control.hpp) 中，`SmartChoice()` 跳过离线节点和本次提交已经尝试过的节点，选出在途请求最少的节点，并在释放互斥锁前将计数加一。如果先解锁再计数，两个线程就可能根据同一份旧计数做出选择。
+在 [LoadBalance](oj/oj_control.h) 中，`SmartChoice()` 跳过离线节点和本次提交已经尝试过的节点，选出在途请求最少的节点，并在释放互斥锁前将计数加一。如果先解锁再计数，两个线程就可能根据同一份旧计数做出选择。
 
 HTTP 请求在锁外执行。收到响应、连接失败或调用抛出异常时，`Finish()` 都会扣回这次请求的计数。这个策略无需节点上报 CPU 指标，代价是一次耗时很长的编译和一次很快结束的编译都只计为一个请求。
 
@@ -85,7 +85,7 @@ sequenceDiagram
     Note over S: 扣回 B 的计数，保留第 4 代在线状态
 ```
 
-[调度器](oj/oj_control.hpp) 在派单时保存节点的 `_generation`。后台线程对离线节点发起 `GET /health`，收到 HTTP 200 且正文为 `bearOJ compiler` 时恢复派单并递增代际。只有请求记录的代际与节点当前代际一致，连接失败才会触发下线。
+[调度器](oj/oj_control.h) 在派单时保存节点的 `generation_`。后台线程对离线节点发起 `GET /health`，收到 HTTP 200 且正文为 `bearOJ compiler` 时恢复派单并递增代际。只有请求记录的代际与节点当前代际一致，连接失败才会触发下线。
 
 | 编译节点返回情况 | 当前提交如何处理 | 节点状态 |
 | --- | --- | --- |
@@ -97,7 +97,7 @@ sequenceDiagram
 
 ### 题目列表和详情为何采用两种 SQL 写法？
 
-[MySQL 数据层](oj/oj_model_mysql.hpp) 将查询方式与连接管理分开。`MysqlPool` 使用互斥锁和条件变量管理四个连接槽位，首次借用时建连，等待空位最多两秒。借出前检查已有连接，失效时尝试重连。连接由带自定义删除器的 `unique_ptr` 持有，函数提前返回也会自动归还。
+[MySQL 数据层](oj/oj_model_mysql.h) 将查询方式与连接管理分开。`MysqlPool` 使用互斥锁和条件变量管理四个连接槽位，首次借用时建连，等待空位最多两秒。借出前检查已有连接，失效时尝试重连。连接由带自定义删除器的 `unique_ptr` 持有，函数提前返回也会自动归还。
 
 | 场景 | 查询方式 | 结果处理 |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ sequenceDiagram
 
 ### 编译和运行分别由谁负责？
 
-[编译模块](compiler_service/compiler.hpp) 创建子进程执行 g++，将编译诊断重定向到文件。编译成功后，[运行模块](compiler_service/runservice.hpp) 在另一个子进程中重定向标准输入输出和标准错误，设置资源限制并执行程序。父进程通过 `waitpid()` 获取退出状态，[评测模块](compiler_service/compiler_and_run.hpp) 汇总结果并清理临时文件。
+[编译模块](compiler_service/compiler.h) 创建子进程执行 g++，将编译诊断重定向到文件。编译成功后，[运行模块](compiler_service/run_service.h) 在另一个子进程中重定向标准输入输出和标准错误，设置资源限制并执行程序。父进程通过 `waitpid()` 获取退出状态，[评测模块](compiler_service/compiler_and_run.h) 汇总结果并清理临时文件。
 
 `RLIMIT_CPU` 限制进程消耗的 CPU 时间，`RLIMIT_AS` 限制虚拟地址空间。等待 I/O 的时间可能超过 CPU 时间限制。当前实现没有完整的沙箱隔离，适合在受控环境中运行。
 
@@ -134,7 +134,7 @@ make -C compiler_service
 | `BEAROJ_MYSQL_USER` | `sleepybear` |
 | `BEAROJ_MYSQL_PASSWORD` | 运行时提供 |
 
-文件题库读取 `oj/question/question.list` 和各题目录下的 `desc.txt`、`header.cpp`、`tail.cpp`。切换时把 [`oj/oj_control.hpp`](oj/oj_control.hpp) 中的 `oj_model_mysql.hpp` 改为 `oj_model.hpp`，再执行 `make -C oj`。
+文件题库读取 `oj/question/question.list` 和各题目录下的 `desc.txt`、`header.cpp`、`tail.cpp`。切换时把 [`oj/oj_control.h`](oj/oj_control.h) 中的 `oj_model_mysql.h` 改为 `oj_model.h`，再执行 `make -C oj`。
 
 ### 启动服务
 
@@ -183,3 +183,9 @@ BEAROJ_MYSQL_PASSWORD="$BEAROJ_MYSQL_PASSWORD" ./run
 ## 许可证
 
 [Apache License 2.0](LICENSE)
+
+## C++ 命名迁移
+
+自有头文件从 `.hpp` 改为 `.h`，例如 `oj/judge_queue.h`。调用方将 `core_control::JudgeQueue` 改为 `bear::oj::control::JudgeQueue`。编译服务入口为 `compiler_service/compiler_service.cpp`。
+
+类和函数使用大驼峰，普通变量使用下划线分词，私有成员追加下划线。格式遵循仓库根目录的 `.clang-format`。HTTP 路径、JSON 字段和数据库字段保持不变。
